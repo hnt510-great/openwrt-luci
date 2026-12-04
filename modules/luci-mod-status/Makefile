@@ -11,7 +11,7 @@ LUCI_DEPENDS:=+luci-base +libiwinfo +rpcd-mod-iwinfo
 
 PKG_VERSION=$(PKG_SRC_VERSION)
 PKG_RELEASE:=6
-PKG_BUILD_DEPENDS:=iwinfo
+NATIVE_DEV_DEPENDS := libiwinfo-dev
 PKG_LICENSE:=Apache-2.0
 
 include ../../luci.mk

@@ -17,6 +17,7 @@ LUCI_BASENAME:=base
 
 LUCI_TITLE:=LuCI core runtime
 LUCI_DEPENDS:=\
+	+USE_GLIBC:libcrypt-compat \
 	+rpcd \
 	+rpcd-mod-file \
 	+rpcd-mod-luci \
@@ -34,9 +35,24 @@ LUCI_DEPENDS:=\
 PKG_LICENSE:=Apache-2.0
 PKG_LICENSE_FILES:=LICENSE NOTICE
 
-HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/$(PKG_NAME)
+NATIVE_DEV_DEPENDS := libucode-dev libubox-dev libcrypt-compat-dev
+LUCI_MAKE_TARGETS := compile jsmin po2lmo
 
-include $(INCLUDE_DIR)/host-build.mk
+define Package/luci-build-tools
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=LuCI native build tools (jsmin, po2lmo)
+endef
+
+define Package/luci-build-tools/description
+  Native jsmin and po2lmo utilities built from luci-base for packaging LuCI assets and translations.
+endef
+
+define Package/luci-build-tools/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/jsmin $(1)/usr/bin/jsmin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/src/po2lmo $(1)/usr/bin/po2lmo
+endef
 
 define Package/luci-base/conffiles
 /etc/luci-uploads
@@ -64,19 +80,6 @@ endef
 
 include ../../luci.mk
 
-define Host/Configure
-endef
-
-define Host/Compile
-	$(MAKE) -C src/ clean po2lmo jsmin
-endef
-
-define Host/Install
-	$(INSTALL_DIR) $(1)/bin
-	$(INSTALL_BIN) src/po2lmo $(1)/bin/po2lmo
-	$(INSTALL_BIN) src/jsmin $(1)/bin/jsmin
-endef
-
-$(eval $(call HostBuild))
+$(eval $(call BuildPackage,luci-build-tools))
 
 # call BuildPackage - OpenWrt buildroot signature
