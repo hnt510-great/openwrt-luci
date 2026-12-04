@@ -112,6 +112,27 @@ function iface_device(ifc) {
 	return ifc.getDevice();
 }
 
+/* Label of an interface: its own description option, else the descriptions
+ * of its enabled "<proto>_<interface>" sections, which is where tunnel
+ * protocols such as WireGuard keep their peers. */
+function iface_description(ifname) {
+	const desc = uci.get('network', ifname, 'description');
+
+	if (desc)
+		return desc;
+
+	const proto = uci.get('network', ifname, 'proto');
+
+	if (!proto)
+		return null;
+
+	const labels = uci.sections('network', `${proto}_${ifname}`)
+		.filter((s) => s.disabled != '1')
+		.map((s) => s.description).filter(Boolean);
+
+	return labels.length ? labels.join(', ') : null;
+}
+
 function render_status(node, ifc, with_device) {
 	let desc = null;
 
@@ -173,6 +194,16 @@ function render_modal_status(node, ifc) {
 	return node;
 }
 
+/* dynamic interfaces are not in any zone of /etc/config/firewall,
+ * use the zone from ubus data if provided */
+function get_zone_by_network(ifc) {
+	return firewall.getZoneByNetwork(ifc.getName()).then(function(zone) {
+		const name = zone ? null : ifc.getZoneName();
+
+		return name ? firewall.getZone(name) : zone;
+	});
+}
+
 function render_ifacebox_status(node, ifc) {
 	const dev = iface_device(ifc);
 	/* list the configured device of PPPoE like a bridge port, e.g. for the DSL sync */
@@ -196,7 +227,7 @@ function render_ifacebox_status(node, ifc) {
 
 	dom.content(node, c);
 
-	return firewall.getZoneByNetwork(ifc.getName()).then(L.bind(function(zone) {
+	return get_zone_by_network(ifc).then(L.bind(function(zone) {
 		this.style.backgroundColor = zone ? zone.getColor() : '#EEEEEE';
 		this.title = zone ? _('Part of zone %q').format(zone.getName()) : _('No zone assigned');
 	}, node.previousElementSibling));
@@ -627,6 +658,11 @@ return view.extend({
 				protocols.sort(function(a, b) {
 					return L.naturalCompare(a.getProtocol(), b.getProtocol());
 				});
+
+				o = s.taboption('general', form.Value, 'description', _('Description'));
+				o.modalonly = true;
+				o.optional = true;
+				o.rmempty = true;
 
 				o = s.taboption('general', form.DummyValue, '_ifacestat_modal', _('Status'));
 				o.modalonly = true;
@@ -1072,9 +1108,9 @@ return view.extend({
 					so.depends('ra', 'server');
 					so.depends({ ra: 'hybrid', master: '0' });
 
-					so = ss.taboption('ipv6-ra', form.Value, 'ra_lifetime', _('<abbr title="Router Advertisement">RA</abbr> Lifetime'), _('Router Lifetime published  in <abbr title="Router Advertisement, ICMPv6 Type 134">RA</abbr> messages.  Maximum is 9000 seconds.'));
+					so = ss.taboption('ipv6-ra', form.Value, 'ra_lifetime', _('<abbr title="Router Advertisement">RA</abbr> Lifetime'), _('Router Lifetime published in <abbr title="Router Advertisement, ICMPv6 Type 134">RA</abbr> messages. 0 means that this router is not a default router. Values above 9000 seconds might not work with some older hosts.'));
 					so.optional = true;
-					so.datatype = 'range(0, 9000)';
+					so.datatype = 'range(0, 65535)';
 					so.placeholder = '2700';
 					so.depends('ra', 'server');
 					so.depends({ ra: 'hybrid', master: '0' });
@@ -1521,17 +1557,22 @@ return view.extend({
 		o.modalonly = false;
 		o.textvalue = function(section_id) {
 			const net = this.section.networks.filter(function(n) { return n.getName() == section_id })[0];
-			const zone = net ? this.section.zones.filter(function(z) { return !!z.getNetworks().filter(function(n) { return n == section_id })[0] })[0] : null;
+			const zone = net ? (this.section.zones.filter(function(z) { return !!z.getNetworks().filter(function(n) { return n == section_id })[0] })[0] ||
+				this.section.zones.filter(function(z) { return z.getName() == net.getZoneName() })[0]) : null;
 
 			if (!net)
 				return;
 
+			const desc = iface_description(section_id);
 			const node = E('div', { 'class': 'ifacebox' }, [
 				E('div', {
 					'class': 'ifacebox-head',
 					'style': firewall.getZoneColorStyle(zone),
 					'title': zone ? _('Part of zone %q').format(zone.getName()) : _('No zone assigned')
-				}, E('strong', net.getName())),
+				}, [
+					E('strong', net.getName()),
+					desc ? E('span', { 'class': 'ifacebox-descr' }, [ desc ]) : null
+				]),
 				E('div', {
 					'class': 'ifacebox-body',
 					'id': '%s-ifc-devices'.format(section_id),
@@ -1665,6 +1706,12 @@ return view.extend({
 				return a;
 			}, []).sort(({ speed: p }, { speed: n }) => p > n ? 1 : -1);
 
+			function addDescription() {
+				const o = s.taboption('devgeneral', form.Value, 'description', _('Description'));
+				o.optional = true;
+				o.rmempty = true;
+			}
+
 			/* Query PSE status from netifd to determine if device has PSE capability */
 			if (devName) {
 				return L.resolveDefault(callNetworkDeviceStatus(devName), {}).then(({
@@ -1682,9 +1729,11 @@ return view.extend({
 					if (!phy_links || phy_links.length === 0)
 						phy_links = phyLinkSpeeds;
 					nettools.addDeviceOptions(s, dev, isNew, rtTables, hasPSE, parseLinks(phy_links));
+					addDescription();
 				});
 			} else {
 				nettools.addDeviceOptions(s, dev, isNew, rtTables, false, parseLinks(phyLinkSpeeds));
+				addDescription();
 				return Promise.resolve();
 			}
 		};
@@ -1884,6 +1933,24 @@ return view.extend({
 			return val ? E('strong', {
 				'data-tooltip': _('The value is overridden by configuration.')
 			}, [ val ]) : (mtu || '-').toString();
+		};
+
+		o = s.option(form.DummyValue, 'description', _('Description'));
+		o.modalonly = false;
+		o.textvalue = function(section_id) {
+			const desc = uci.get('network', section_id, 'description');
+
+			if (desc)
+				return '%h'.format(desc);
+
+			/* A device without a description of its own, e.g. a tunnel
+			 * device with no device section, takes the labels of the
+			 * interfaces using it. */
+			const dev = getDevice(section_id);
+			const labels = dev ? dev.getNetworks()
+				.map((n) => iface_description(n.getName())).filter(Boolean) : [];
+
+			return labels.length ? '%h'.format([ ...new Set(labels) ].join(', ')) : '-';
 		};
 
 		s = m.section(form.TypedSection, 'globals', _('Global network options'));
