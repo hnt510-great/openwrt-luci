@@ -48,7 +48,7 @@ define Package/liblucihttp-dev
   DEPENDS:=+liblucihttp
 endef
 
-NATIVE_DEV_DEPENDS := PACKAGE_liblucihttp-ucode:libucode-dev
+NATIVE_DEV_DEPENDS := PACKAGE_liblucihttp-ucode:libucode-dev PACKAGE_liblucihttp-lua:liblua-dev
 
 CMAKE_OPTIONS += \
 	-DLUAPATH=/usr/lib/lua \

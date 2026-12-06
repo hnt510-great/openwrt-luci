@@ -5,6 +5,8 @@ PKG_RELEASE:=3
 PKG_LICENSE:=ISC
 PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
 
+NATIVE_DEV_DEPENDS:=libucode-dev liblua-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/ucode-mod-lua
@@ -23,9 +25,8 @@ define Build/Configure
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) $(FPIC) \
-		-Wall -ffunction-sections -Wl,--gc-sections -shared -Wl,--no-as-needed -llua \
-		-o $(PKG_BUILD_DIR)/lua.so $(PKG_BUILD_DIR)/lua.c
+	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -shared \
+		-o lua.so lua.c $$$${LDFLAGS-} -llua'
 endef
 
 $(eval $(call BuildPackage,ucode-mod-lua))

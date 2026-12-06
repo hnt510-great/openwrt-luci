@@ -11,6 +11,8 @@ LUCI_DEPENDS:=+liblua +libjson-c
 
 PKG_LICENSE:=Apache-2.0
 
+NATIVE_DEV_DEPENDS += liblua-dev libjson-c-dev
+
 include ../../luci.mk
 
 # call BuildPackage - OpenWrt buildroot signature

@@ -11,6 +11,8 @@ LUCI_DEPENDS:= +USE_GLIBC:libcrypt-compat +liblua
 
 PKG_LICENSE:=Apache-2.0
 
+NATIVE_DEV_DEPENDS += liblua-dev libcrypt-compat-dev
+
 include ../../luci.mk
 
 # call BuildPackage - OpenWrt buildroot signature
