@@ -14,7 +14,8 @@ const COMPONENTS = {
 		label: _('CPU'),
 		names: [
 			[/^cpu[0-9]*-thermal$/, 3], [/^cpu-die-thermal$/, 4], [/^cpu-top-thermal$/, 5],
-			[/^(cpuss[0-9]+|cluster)-thermal$/, 6], [/^(bigcore[0-9]+|littlecore)-thermal$/, 7]
+			[/^(cpuss[0-9]+|cluster)-thermal$/, 6], [/^(bigcore[0-9]+|littlecore)-thermal$/, 7],
+			[/^[0-9a-f]{8}\.thermal$/, 5]
 		],
 		drivers: [[/^(coretemp|k10temp|k8temp)$/, 2]],
 		channels: [[/^(package\s+id\s+[0-9]+|tdie)$/, 0], [/^tctl$/, 1]]
@@ -41,7 +42,7 @@ const COMPONENTS = {
 	gbe: { label: _('GbE'), names: [[/^gbe-thermal$/]] },
 	// A bare PHY name does not distinguish Ethernet from other PHY types.
 	phy: { label: _('PHY'), names: [[/^(cp[0-9]+-)?phy[0-9]+-thermal$/]] },
-	chassis: { label: _('Chassis'), names: [[/^chassis[0-9]*-thermal$/]] },
+	chassis: { label: _('Chassis'), names: [[/^chassis[0-9]*(-thermal)?$/]] },
 	system: { label: _('System'), names: [[/^sys-thermal$/]] },
 	switch: { label: _('Switch'), names: [[/^switch-thermal$/]] },
 	// Preserve these identifiers rather than guessing CPU, radio or port roles.
@@ -115,7 +116,7 @@ export function discover(root) {
 	for (let dir in sort(glob(`${root}/class/hwmon/hwmon*`) ?? [])) {
 		const name = text(`${dir}/name`) || 'hwmon';
 		const device = realpath(`${dir}/device`) || realpath(dir) || dir;
-		let found = false;
+		const added = [];
 		for (let path in sort(glob(`${dir}/temp*_input`) ?? [])) {
 			const channel = match(path, /\/(temp[0-9]+)_input$/)?.[1];
 			if (!channel || length(sensors) >= LIMIT)
@@ -125,22 +126,53 @@ export function discover(root) {
 			if (text(fault) == '1')
 				continue;
 			const label = text(`${dir}/${channel}_label`);
-			push(sensors, {
+			const entry = {
 				id: `${device}/${channel}`, path, fault: stat(fault) ? fault : null,
 				...classify(name, device, label),
 				label: label ? `${name} / ${label}` : `${name} / ${channel}`
-			});
-			found = true;
+			};
+			push(sensors, entry);
+			push(added, entry);
 		}
-		if (found)
-			covered[device] = true;
+		if (length(added)) {
+			covered[device] = [ ...(covered[device] ?? []), ...added ];
+			const phandle = readfile(`${dir}/device/of_node/phandle`, 4);
+			if (length(phandle) == 4) {
+				const key = `phandle:${hexenc(phandle)}`;
+				covered[key] = [ ...(covered[key] ?? []), ...added ];
+			}
+		}
 	}
 
 	for (let dir in sort(glob(`${root}/class/thermal/thermal_zone*`) ?? [])) {
 		const device = realpath(dir) || dir;
-		if (covered[device] || length(sensors) >= LIMIT || !stat(`${dir}/temp`))
-			continue;
 		const name = text(`${dir}/type`) || 'thermal';
+		const sensor = !match(name, /\//) && name != '.' && name != '..'
+			? readfile(`${root}/firmware/devicetree/base/thermal-zones/${name}/thermal-sensors`, 8)
+			: null;
+		let hits = covered[device];
+		if (!hits && length(sensor) >= 4) {
+			hits = covered[`phandle:${hexenc(substr(sensor, 0, 4))}`];
+			if (hits && length(sensor) == 8) {
+				const idx = int(hexenc(substr(sensor, 4, 4)), 16);
+				const target = `temp${idx + 1}`;
+				hits = filter(hits, e => match(e.id, /\/(temp[0-9]+)$/)?.[1] == target);
+			}
+		}
+		if (hits) {
+			const zoneClass = classify(name, device);
+			if (zoneClass.category != 'other') {
+				for (let entry in hits) {
+					if (entry.category == 'other') {
+						entry.category = zoneClass.category;
+						entry.priority = zoneClass.priority;
+					}
+				}
+			}
+			continue;
+		}
+		if (length(sensors) >= LIMIT || !stat(`${dir}/temp`))
+			continue;
 		push(sensors, {
 			id: `${device}/temp`, path: `${dir}/temp`,
 			label: name, ...classify(name, device)
