@@ -10,7 +10,7 @@ LUCI_TITLE:=LuCI Status Pages
 LUCI_DEPENDS:=+luci-base +libiwinfo +rpcd-mod-iwinfo
 
 PKG_VERSION=$(PKG_SRC_VERSION)
-PKG_RELEASE:=6
+PKG_RELEASE:=1
 NATIVE_DEV_DEPENDS := libiwinfo-dev
 PKG_LICENSE:=Apache-2.0
 
