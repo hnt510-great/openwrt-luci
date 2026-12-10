@@ -11,6 +11,8 @@ LUCI_DEPENDS:=+liblua +libnl-tiny
 
 PKG_LICENSE:=Apache-2.0
 
+NATIVE_DEV_DEPENDS += liblua-dev libnl-tiny-dev
+
 include ../../luci.mk
 
 # call BuildPackage - OpenWrt buildroot signature

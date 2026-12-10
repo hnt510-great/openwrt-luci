@@ -7,24 +7,29 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rpcd-mod-luci
-PKG_VERSION:=20261130
+PKG_VERSION:=20261205
 PKG_RELEASE:=1
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 
 PKG_LICENSE:=Apache-2.0
 
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=iwinfo
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
-TARGET_CFLAGS += \
-        -I$(STAGING_DIR)/usr/include/libnl-tiny \
-        -I$(STAGING_DIR)/usr/include \
+NATIVE_DEV_DEPENDS := \
+	rpcd-dev \
+	libubox-dev \
+	libubus-dev \
+	libuci-dev \
+	libnl-tiny-dev \
+	libiwinfo-dev
+
+NATIVE_EXTRA_CFLAGS := -I/usr/include/libnl-tiny
 
 CMAKE_OPTIONS += \
-        -DLIBNL_LIBS=-lnl-tiny \
+	-DLIBNL_LIBS=-lnl-tiny
 
 define Build/Prepare
 	$(INSTALL_DIR) $(PKG_BUILD_DIR)
@@ -34,8 +39,8 @@ endef
 define Package/rpcd-mod-luci
   SECTION:=libs
   CATEGORY:=Libraries
-  TITLE:=Rapid reverse DNS rpcd module
-  DEPENDS:=+rpcd +libubox +libubus +libnl-tiny
+  TITLE:=LuCI ubus RPC backend module
+  DEPENDS:=+rpcd +libubox +libubus +libuci +libnl-tiny
 endef
 
 define Package/rpcd-mod-luci/description
@@ -44,7 +49,7 @@ endef
 
 define Package/rpcd-mod-luci/install
 	$(INSTALL_DIR) $(1)/usr/lib/rpcd
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/luci.so $(1)/usr/lib/rpcd/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/luci.so $(1)/usr/lib/rpcd/
 endef
 
 define Package/rpcd-mod-luci/postinst

@@ -127,8 +127,31 @@ endef
 PKG_NAME?=$(LUCI_NAME)
 PKG_RELEASE?=1
 PKG_INSTALL:=$(if $(realpath src/Makefile),1)
-PKG_BUILD_DEPENDS += lua/host luci-base/host LUCI_CSSTIDY:csstidy/host LUCI_SRCDIET:luasrcdiet/host LUCI_UTMIN:ucode/host $(LUCI_BUILD_DEPENDS)
+PKG_BUILD_DEPENDS += $(LUCI_BUILD_DEPENDS)
 PKG_CONFIG_DEPENDS += CONFIG_LUCI_SRCDIET CONFIG_LUCI_JSMIN CONFIG_LUCI_CSSTIDY CONFIG_LUCI_UTMIN
+
+ifneq ($(wildcard ${CURDIR}/htdocs),)
+  ifeq ($(LUCI_MINIFY_JS),1)
+    ifneq ($(PKG_NAME),luci-base)
+      NATIVE_TOOL_DEPENDS += LUCI_JSMIN:luci-build-tools
+    endif
+  endif
+  ifeq ($(LUCI_MINIFY_CSS),1)
+    NATIVE_TOOL_DEPENDS += LUCI_CSSTIDY:csstidy
+  endif
+endif
+
+ifneq ($(wildcard ${CURDIR}/ucode),)
+  ifeq ($(LUCI_MINIFY_UT),1)
+    NATIVE_TOOL_DEPENDS += LUCI_UTMIN:ucode
+  endif
+endif
+
+ifneq ($(LUCI_LANGUAGES),)
+  ifneq ($(PKG_NAME),luci-base)
+    NATIVE_TOOL_DEPENDS += $(foreach lang,$(LUCI_LANGUAGES),$(if $(LUCI_LANG.$(lang)),LUCI_LANG_$(lang):luci-build-tools))
+  endif
+endif
 
 ifeq ($(CONFIG_LUCI_UTMIN)$(LUCI_MINIFY_UT),y1)
   ifneq ($(wildcard ${CURDIR}/ucode/template),)
@@ -137,7 +160,7 @@ ifeq ($(CONFIG_LUCI_UTMIN)$(LUCI_MINIFY_UT),y1)
   endif
 endif
 
-PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)
+PKG_BUILD_DIR=$(BUILD_DIR)/$(PKG_NAME)
 
 ifeq ($(origin PKG_PO_VERSION),undefined)
 PKG_PO_VERSION:=$(if $(DUMP),x,$(strip $(call findrev)))
@@ -204,7 +227,7 @@ ifneq ($(LUCI_DESCRIPTION),)
 endif
 
 define Build/Prepare
-	for d in luasrc ucode htdocs root src; do \
+	for d in luasrc ucode htdocs root src po; do \
 	  if [ -d ./$$$$d ]; then \
 	    mkdir -p $(PKG_BUILD_DIR)/$$$$d; \
 		$(CP) ./$$$$d/* $(PKG_BUILD_DIR)/$$$$d/; \
@@ -217,12 +240,17 @@ endef
 define Build/Configure
 endef
 
+LUCI_SANDBOX_PATH = /work/src/$(patsubst $(PKG_BUILD_DIR)/%,%,$(1))
+LUCI_JSMIN_BIN := $(if $(filter luci-base,$(PKG_NAME)),/work/src/src/jsmin,/usr/bin/jsmin)
+LUCI_PO2LMO_BIN := $(if $(filter luci-base,$(PKG_NAME)),/work/src/src/po2lmo,/usr/bin/po2lmo)
+
 ifneq ($(wildcard ${CURDIR}/src/Makefile),)
- MAKE_PATH := src/
- MAKE_VARS += FPIC="$(FPIC)" LUCI_VERSION="$(PKG_SRC_VERSION)" LUCI_GITBRANCH="$(PKG_GITBRANCH)"
+ LUCI_MAKE_TARGETS ?= compile
+ NATIVE_MAKE_FLAGS += -C /work/src/src FPIC="-fPIC" LUCI_VERSION="$(PKG_SRC_VERSION)" LUCI_GITBRANCH="$(PKG_GITBRANCH)"
+ NATIVE_MAKE_INSTALL_FLAGS += -C /work/src/src FPIC="-fPIC" LUCI_VERSION="$(PKG_SRC_VERSION)" LUCI_GITBRANCH="$(PKG_GITBRANCH)"
 
  define Build/Compile
-	$(call Build/Compile/Default,clean compile)
+	$(call Build/Compile/Default,$(LUCI_MAKE_TARGETS))
  endef
 else
  define Build/Compile
@@ -239,10 +267,10 @@ define Package/$(PKG_NAME)/install
 	$(call SubstituteVersion,$(1)$(LUCI_LIBRARYDIR)/)
  endif
  ifneq ($(wildcard ${CURDIR}/ucode),)
-	  $(INSTALL_DIR) $(1)$(UCODE_LIBRARYDIR)
-	  cp -pR $(PKG_BUILD_DIR)/ucode/* $(1)$(UCODE_LIBRARYDIR)/
-	  $(call SubstituteVersion,$(1)$(UCODE_LIBRARYDIR)/)
-	  $(if $(CONFIG_LUCI_UTMIN),$(call UtMin,$(1)$(UCODE_LIBRARYDIR)/),true)
+	$(INSTALL_DIR) $(1)$(UCODE_LIBRARYDIR)
+	cp -pR $(PKG_BUILD_DIR)/ucode/* $(1)$(UCODE_LIBRARYDIR)/
+	$(call SubstituteVersion,$(1)$(UCODE_LIBRARYDIR)/)
+	$(if $(CONFIG_LUCI_UTMIN),$(call UtMin,$(1)$(UCODE_LIBRARYDIR)/),true)
  endif
  ifneq ($(wildcard ${CURDIR}/htdocs),)
 	$(INSTALL_DIR) $(1)$(HTDOCS)
@@ -255,9 +283,9 @@ define Package/$(PKG_NAME)/install
 	cp -pR $(PKG_BUILD_DIR)/root/* $(1)/
  endif
  ifneq ($(wildcard ${CURDIR}/src),)
-	$(call Build/Install/Default)
 	$(CP) $(PKG_INSTALL_DIR)/* $(1)/
  endif
+	$(FIND) $(1) -not -type l -exec chmod go-w {} +
 endef
 
 ifndef Package/$(PKG_NAME)/postinst
@@ -274,10 +302,7 @@ endif
 # some generic macros that can be used by all packages
 ifeq ($(LUCI_MINIFY_LUA),1)
   define SrcDiet
-	$(FIND) $(1) -type f -name '*.lua' | while read src; do \
-		if LUA_PATH="$(STAGING_DIR_HOSTPKG)/lib/lua/5.1/?.lua" luasrcdiet --noopt-binequiv -o "$$$$src.o" "$$$$src"; \
-		then mv "$$$$src.o" "$$$$src"; fi; \
-	done
+	@echo "ERROR: LUCI_SRCDIET is not supported in native builds; keep CONFIG_LUCI_SRCDIET disabled" >&2; exit 1
   endef
 else
   define SrcDiet
@@ -287,10 +312,16 @@ endif
 
 ifeq ($(LUCI_MINIFY_JS),1)
   define JsMin
-	$(FIND) $(1) -type f -name '*.js' | while read src; do \
-		if jsmin < "$$$$src" > "$$$$src.o"; \
-		then mv "$$$$src.o" "$$$$src"; fi; \
-	done
+	if [ -n "$$$$($(FIND) $(1) -type f -name '*.js' -print -quit)" ]; then \
+		$(NATIVE_PKG_RUN) --script ' \
+			find "$$(call LUCI_SANDBOX_PATH,$(1))" -type f -name "*.js" | while IFS= read -r src; do \
+				if "$(LUCI_JSMIN_BIN)" < "$$$$src" > "$$$$src.o"; then \
+					mv "$$$$src.o" "$$$$src"; \
+				else \
+					rm -f "$$$$src.o"; exit 1; \
+				fi; \
+			done'; \
+	fi
   endef
 else
   define JsMin
@@ -300,10 +331,16 @@ endif
 
 ifeq ($(LUCI_MINIFY_CSS),1)
   define CssTidy
-	$(FIND) $(1) -type f -name '*.css' | while read src; do \
-		if csstidy "$$$$src" --template=highest --remove_last_semicolon=true "$$$$src.o"; \
-		then mv "$$$$src.o" "$$$$src"; fi; \
-	done
+	if [ -n "$$$$($(FIND) $(1) -type f -name '*.css' -print -quit)" ]; then \
+		$(NATIVE_PKG_RUN) --script ' \
+			find "$$(call LUCI_SANDBOX_PATH,$(1))" -type f -name "*.css" | while IFS= read -r src; do \
+				if /usr/bin/csstidy "$$$$src" --template=highest --remove_last_semicolon=true "$$$$src.o"; then \
+					mv "$$$$src.o" "$$$$src"; \
+				else \
+					rm -f "$$$$src.o"; exit 1; \
+				fi; \
+			done'; \
+	fi
   endef
 else
   define CssTidy
@@ -313,10 +350,13 @@ endif
 
 ifeq ($(LUCI_MINIFY_UT),1)
   define UtMin
-	$(FIND) $(1) -type f -name '*.ut' | while read src; do \
-		ucode -T, -s -c$(LUCI_UT_CFLAGS) -o "$$$$src.o" "$$$$src" || exit 1; \
-		mv "$$$$src.o" "$$$$src" && chmod 0644 "$$$$src"; \
-	done
+	if [ -n "$$$$($(FIND) $(1) -type f -name '*.ut' -print -quit)" ]; then \
+		$(NATIVE_PKG_RUN) --script ' \
+			find "$$(call LUCI_SANDBOX_PATH,$(1))" -type f -name "*.ut" | while IFS= read -r src; do \
+				/usr/bin/ucode -T, -s -c$(LUCI_UT_CFLAGS) -o "$$$$src.o" "$$$$src" && \
+				mv "$$$$src.o" "$$$$src" && chmod 0644 "$$$$src"; \
+			done'; \
+	fi
   endef
 else
   define UtMin
@@ -368,6 +408,18 @@ endif
 
 LUCI_BUILD_PACKAGES := $(PKG_NAME)
 
+# 1: target install dir
+# 2: LuCI language code
+# 3: BCP 47 language tag
+define LuciPo2Lmo
+	$(NATIVE_PKG_RUN) --script ' \
+		for po in /work/src/po/$(3)/*.po; do \
+			[ -f "$$$$po" ] || continue; \
+			base=$$$$(basename "$$$$po" .po); \
+			"$(LUCI_PO2LMO_BIN)" "$$$$po" "$$(call LUCI_SANDBOX_PATH,$(1))$(LUCI_LIBRARYDIR)/i18n/$$$$base.$(2).lmo"; \
+		done'
+endef
+
 # 1: LuCI language code
 # 2: BCP 47 language tag
 define LuciTranslation
@@ -391,9 +443,8 @@ define LuciTranslation
 	echo "uci set luci.languages.$(subst -,_,$(1))='$(LUCI_LANG.$(2))'; uci commit luci" \
 		> $$(1)/etc/uci-defaults/luci-i18n-$(LUCI_BASENAME)-$(1)
 	$$(INSTALL_DIR) $$(1)$(LUCI_LIBRARYDIR)/i18n
-	$(foreach po,$(wildcard ${CURDIR}/po/$(2)/*.po), \
-		po2lmo $(po) \
-			$$(1)$(LUCI_LIBRARYDIR)/i18n/$(basename $(notdir $(po))).$(1).lmo;)
+	$(if $(wildcard ${CURDIR}/po/$(2)/*.po),$$(call LuciPo2Lmo,$$(1),$(1),$(2)))
+	$$(FIND) $$(1) -not -type l -exec chmod go-w {} +
   endef
 
   LUCI_BUILD_PACKAGES += luci-i18n-$(LUCI_BASENAME)-$(1)

@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rpcd-mod-rrdns
 PKG_VERSION:=20170710
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 
 PKG_LICENSE:=Apache-2.0
 
@@ -16,6 +16,8 @@ PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
+
+NATIVE_DEV_DEPENDS := rpcd-dev libubox-dev libubus-dev
 
 define Build/Prepare
 	$(INSTALL_DIR) $(PKG_BUILD_DIR)
@@ -35,7 +37,7 @@ endef
 
 define Package/rpcd-mod-rrdns/install
 	$(INSTALL_DIR) $(1)/usr/lib/rpcd
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/rrdns.so $(1)/usr/lib/rpcd/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/rrdns.so $(1)/usr/lib/rpcd/
 endef
 
 define Package/rpcd-mod-rrdns/postinst

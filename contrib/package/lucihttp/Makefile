@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=lucihttp
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=https://github.com/jow-/lucihttp.git
@@ -13,7 +13,7 @@ CMAKE_INSTALL:=1
 PKG_LICENSE:=ISC
 PKG_LICENSE_FILES:=LICENSE
 
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_liblucihttp-lua CONFIG_PACKAGE_liblucihttp-ucode
 
 include $(INCLUDE_DIR)/package.mk
@@ -40,7 +40,15 @@ define Package/liblucihttp-ucode
   TITLE:=ucode binding for the LuCI HTTP utility library
 endef
 
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
+define Package/liblucihttp-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=LuCI HTTP utility library (development files)
+  DEPENDS:=+liblucihttp
+endef
+
+NATIVE_DEV_DEPENDS := PACKAGE_liblucihttp-ucode:libucode-dev PACKAGE_liblucihttp-lua:liblua-dev
 
 CMAKE_OPTIONS += \
 	-DLUAPATH=/usr/lib/lua \
@@ -48,10 +56,9 @@ CMAKE_OPTIONS += \
 	-DBUILD_UCODE=$(if $(CONFIG_PACKAGE_liblucihttp-ucode),ON,OFF) \
 	-DBUILD_TESTS=OFF
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblucihttp.so* $(1)/usr/lib/
+define Package/liblucihttp-dev/install
+	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/include
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblucihttp.so $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
 endef
 
@@ -71,5 +78,6 @@ define Package/liblucihttp-ucode/install
 endef
 
 $(eval $(call BuildPackage,liblucihttp))
+$(eval $(call BuildPackage,liblucihttp-dev))
 $(eval $(call BuildPackage,liblucihttp-lua))
 $(eval $(call BuildPackage,liblucihttp-ucode))

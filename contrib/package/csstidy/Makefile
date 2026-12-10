@@ -12,10 +12,11 @@ PKG_MIRROR_HASH:=c90cdb3ff2ecae469d86abf04f5631356b8a913e03f4537c491ea31cde5f022
 PKG_LICENSE:=LGPL-2.1
 PKG_LICENSE_FILES:=COPYING
 
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 
-include $(INCLUDE_DIR)/host-build.mk
 include $(INCLUDE_DIR)/package.mk
+
+NATIVE_EXTRA_CPPFLAGS := -Icsstidy
 
 define Package/csstidy
   SECTION:=utils
@@ -24,16 +25,12 @@ define Package/csstidy
   DEPENDS:=+libstdcpp
 endef
 
+define Build/Configure
+endef
+
 define Package/csstidy/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/csstidy/csstidy $(1)/usr/bin/
 endef
 
-
-define Host/Install
-	$(INSTALL_DIR) $(STAGING_DIR_HOSTPKG)/bin/
-	$(INSTALL_BIN) $(HOST_BUILD_DIR)/csstidy/csstidy $(1)/bin/
-endef
-
-$(eval $(call HostBuild))
 $(eval $(call BuildPackage,csstidy))
