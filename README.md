@@ -2,8 +2,8 @@
 
 **简体中文** | [English](README.en.md)
 
-本仓库是 [hnt510-great/openwrt](https://github.com/hnt510-great/openwrt) 定制主树使用的私有源码 feed。
-项目面向 x86_64/glibc、APK、原生 systemd 和 GNOME 桌面；软件选择以主树
+本仓库是 [hnt510-great/openwrt-systemd-host](https://github.com/hnt510-great/openwrt-systemd-host) 定制主树使用的公开源码 feed。
+项目面向 x86_64 原生用户态构建（glibc、签名 APK、原生 systemd 与 GNOME 51 / KDE Plasma 6.8.4 双桌面）；软件选择以主树
 保存的完整配置为准。
 
 | 项目 | 值 |
@@ -33,13 +33,11 @@ Argon 主题是另一个 Git 子模块，不属于本仓库。
 
 ## 获取与构建
 
-先在构建机登录有权访问全部私有仓库的 GitHub 账号，再获取完整主树：
+主树与全部 feed 仓库均已公开，可直接通过 HTTPS 克隆，无需登录 GitHub：
 
 ```sh
-gh auth login --hostname github.com --git-protocol https --web
-gh auth setup-git
-git clone https://github.com/hnt510-great/openwrt.git
-cd openwrt
+git clone https://github.com/hnt510-great/openwrt-systemd-host.git
+cd openwrt-systemd-host
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 ```
@@ -64,12 +62,12 @@ make package/feeds/luci/luci-mod-status/compile V=s
 ```
 
 以上命令均从主树根目录运行。保留已有 `.config`；新 checkout 的配置恢复
-步骤见 [本地构建指南](https://github.com/hnt510-great/openwrt/blob/main/docs/local-build.md)。`install` 安装的是构建配方链接，
+步骤见 [本地构建指南](https://github.com/hnt510-great/openwrt-systemd-host/blob/main/docs/local-build.md)。`install` 安装的是构建配方链接，
 不会在设备上安装软件。完整 `update -a` 还会检查并可能修改主树的 custom 配方。
 
 ## 维护与验证
 
-`origin` 指向本私有仓库。新 clone 需要合并原始上游时，先添加一次 `upstream`：
+`origin` 指向本公开仓库。新 clone 需要合并原始上游时，先添加一次 `upstream`：
 
 ```sh
 git -C feeds/luci remote add upstream https://github.com/openwrt/luci.git
@@ -79,23 +77,23 @@ git -C feeds/luci merge upstream/master
 git -C feeds/luci push origin master
 ```
 
-已有 `upstream` 时跳过添加命令。`scripts/feeds update` 拉取本私有分支，
+已有 `upstream` 时跳过添加命令。`scripts/feeds update` 拉取本仓库分支，
 不会自动合并原始上游。本地集成修改与主树的提交分别管理，保留现有提交、
 stash 和未提交文件。主树的 `patches/feeds/` 和功能清单是历史备份，
 不要向已经包含修改的 feed 重复应用补丁。
 
 涉及已发布 APK 内容的修改必须产生新包版本，不能覆盖同一包身份。源码
 检查、包构建、VM 与物理设备验证应分别记录；本文汇总已有设计和验证记录，
-不新增构建或设备验证结论。私有源码托管说明见
-[GitHub 源码托管](https://github.com/hnt510-great/openwrt/blob/main/docs/github-source-hosting.md)。
+不新增构建或设备验证结论。公开源码托管说明见
+[GitHub 源码托管](https://github.com/hnt510-great/openwrt-systemd-host/blob/main/docs/github-source-hosting.md)。
 
 ## 设计与验证文档
 
-- [CPU 温度、频率与缓存修复](https://github.com/hnt510-great/openwrt/blob/main/docs/luci-cpu-status.md)
-- [ttyd HTTPS](https://github.com/hnt510-great/openwrt/blob/main/docs/ttyd-https.md)
-- [Full cone NAT](https://github.com/hnt510-great/openwrt/blob/main/docs/fullcone-nat.md)
-- [ucode ABI 升级](https://github.com/hnt510-great/openwrt/blob/main/docs/ucode-abi-repair.md)
-- [原生服务监督与 LuCI 接口](https://github.com/hnt510-great/openwrt/blob/main/docs/systemd-native-supervision.md)
+- [CPU 温度、频率与缓存修复](https://github.com/hnt510-great/openwrt-systemd-host/blob/main/docs/luci-cpu-status.md)
+- [ttyd HTTPS](https://github.com/hnt510-great/openwrt-systemd-host/blob/main/docs/ttyd-https.md)
+- [Full cone NAT](https://github.com/hnt510-great/openwrt-systemd-host/blob/main/docs/fullcone-nat.md)
+- [ucode ABI 升级](https://github.com/hnt510-great/openwrt-systemd-host/blob/main/docs/ucode-abi-repair.md)
+- [原生服务监督与 LuCI 接口](https://github.com/hnt510-great/openwrt-systemd-host/blob/main/docs/systemd-native-supervision.md)
 
 ## 许可与上游
 
