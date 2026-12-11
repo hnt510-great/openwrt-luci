@@ -11,18 +11,6 @@
 'require tools.widgets as widgets';
 'require tools.dhcp as dhcptools';
 
-const callDUIDHints = rpc.declare({
-	object: 'luci-rpc',
-	method: 'getDUIDHints',
-	expect: { '': {} }
-});
-
-var callNetworkDevices = rpc.declare({
-	object: 'luci-rpc',
-	method: 'getNetworkDevices',
-	expect: { '': {} }
-});
-
 const listServices = rpc.declare({
 	object: 'service',
 	method: 'list',
@@ -230,11 +218,11 @@ return view.extend({
 	load() {
 		return Promise.all([
 			network.getHostHints(),
-			callDUIDHints(),
+			dhcptools.getDUIDHints(),
 			getDHCPPools(),
 			network.getNetworks(),
 			network.fetchFingerprints(),
-			callNetworkDevices(),
+			network.fetchNetworkDevices(),
 			listServices(),
 		]);
 	},
@@ -248,7 +236,7 @@ return view.extend({
 		m = new form.Map('dhcp', _('DHCP'));
 		m.tabbed = true;
 
-		this.add_leases_cfg(m, hosts.hosts, duids, pools, macdata);
+		this.add_leases_cfg(m, hosts, duids, pools, macdata);
 
 		if (L.hasSystemFeature('dnsmasq'))
 			this.add_dnsmasq_cfg(m, networks, devices, services);
@@ -966,19 +954,15 @@ return view.extend({
 			}
 			return isValidMAC(value);
 		}
-		Object.keys(hosts).forEach(function(mac) {
-			let vendor;
-			const lower_mac = mac.toLowerCase();
-			if (macdata)
-				vendor = macdata[lower_mac] ? macdata[lower_mac].vendor : null;
-			const hint = vendor || hosts[mac].name || L.toArray(hosts[mac].ipaddrs || hosts[mac].ipv4)[0];
+		for (const [mac, name] of hosts.getMACHints()) {
+			const hint = [name, macdata?.[mac.toLowerCase()]?.vendor].filter(Boolean).join(', ');
 			so.value(mac, hint ? '%s (%s)'.format(mac, hint) : mac);
-		});
+		}
 		if (macdata) {
 			for (const host of uci.sections('dhcp', 'host')) {
 				for (const mac of expandAndFormatMAC(L.toArray(host.mac)) ?? []) {
 					const vendor = macdata[mac.toLowerCase()]?.vendor;
-					if (vendor && !hosts[mac] && !so.keylist?.includes(mac))
+					if (vendor && !so.keylist?.includes(mac))
 						so.value(mac, '%s (%s)'.format(mac, vendor));
 				}
 			}
@@ -1020,14 +1004,8 @@ return view.extend({
 
 			return _('The IP address is outside of any DHCP pool address range');
 		};
-		const ipaddrs = {};
-		Object.keys(hosts).forEach(function(mac) {
-			for (const ip of L.toArray(hosts[mac].ipaddrs || hosts[mac].ipv4))
-				ipaddrs[ip] = hosts[mac].name || mac;
-		});
-		L.sortedKeys(ipaddrs, null, 'addr').forEach(function(ipv4) {
-			o.value(ipv4, ipaddrs[ipv4] ? '%s (%s)'.format(ipv4, ipaddrs[ipv4]) : ipv4);
-		});
+		for (const [ipv4, hint] of hosts.getIPHints('ipv4'))
+			o.value(ipv4, '%s (%s)'.format(ipv4, hint));
 
 		so = ss.option(form.Value, 'leasetime',
 			_('Lease time'),
