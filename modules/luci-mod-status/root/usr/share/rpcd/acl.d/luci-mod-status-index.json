@@ -52,6 +52,11 @@
 				"luci-rpc": [ "getDHCPLeases" ],
 				"fingerprint": [ "fingerprint" ]
 			}
+		},
+		"write": {
+			"ubus": {
+				"dhcp": [ "remove_active_lease4", "remove_active_lease6" ]
+			}
 		}
 	},
 
