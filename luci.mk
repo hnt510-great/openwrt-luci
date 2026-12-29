@@ -130,6 +130,12 @@ PKG_INSTALL:=$(if $(realpath src/Makefile),1)
 PKG_BUILD_DEPENDS += $(LUCI_BUILD_DEPENDS)
 PKG_CONFIG_DEPENDS += CONFIG_LUCI_SRCDIET CONFIG_LUCI_JSMIN CONFIG_LUCI_CSSTIDY CONFIG_LUCI_UTMIN
 
+ifneq ($(wildcard $(CURDIR)/luasrc),)
+  ifeq ($(LUCI_MINIFY_LUA),1)
+    NATIVE_TOOL_DEPENDS += LUCI_SRCDIET:luasrcdiet
+  endif
+endif
+
 ifneq ($(wildcard ${CURDIR}/htdocs),)
   ifeq ($(LUCI_MINIFY_JS),1)
     ifneq ($(PKG_NAME),luci-base)
@@ -149,7 +155,9 @@ endif
 
 ifneq ($(LUCI_LANGUAGES),)
   ifneq ($(PKG_NAME),luci-base)
-    NATIVE_TOOL_DEPENDS += $(foreach lang,$(LUCI_LANGUAGES),$(if $(LUCI_LANG.$(lang)),LUCI_LANG_$(lang):luci-build-tools))
+    # Explicit translation selections and ALL also invoke po2lmo.
+    NATIVE_TOOL_DEPENDS += $(foreach lang,$(LUCI_LANGUAGES),$(if $(LUCI_LANG.$(lang)),\
+      PACKAGE_luci-i18n-$(LUCI_BASENAME)-$(firstword $(LUCI_LC_ALIAS.$(lang)) $(lang)):luci-build-tools))
   endif
 endif
 
@@ -302,7 +310,14 @@ endif
 # some generic macros that can be used by all packages
 ifeq ($(LUCI_MINIFY_LUA),1)
   define SrcDiet
-	@echo "ERROR: LUCI_SRCDIET is not supported in native builds; keep CONFIG_LUCI_SRCDIET disabled" >&2; exit 1
+	$(NATIVE_PKG_RUN) --script ' \
+		find "$$(call LUCI_SANDBOX_PATH,$(1))" -type f -name "*.lua" | while IFS= read -r src; do \
+			if /usr/bin/lua /usr/bin/luasrcdiet --noopt-binequiv -o "$$$$src.o" "$$$$src"; then \
+				cat "$$$$src.o" > "$$$$src" && rm -f "$$$$src.o" || exit 1; \
+			else \
+				rm -f "$$$$src.o"; exit 1; \
+			fi; \
+		done'
   endef
 else
   define SrcDiet

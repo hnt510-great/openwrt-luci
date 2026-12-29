@@ -1,4 +1,4 @@
-JSONC_CFLAGS = -std=gnu99 -I$(STAGING_DIR)/usr/include/json-c/
+JSONC_CFLAGS = -std=gnu99 -I/usr/include/json-c/
 JSONC_LDFLAGS = -llua -lm -ljson-c
 JSONC_OBJ = jsonc.o
 JSONC_LIB = jsonc.so

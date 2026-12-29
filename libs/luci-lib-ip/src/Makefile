@@ -1,4 +1,4 @@
-IP_CFLAGS = -std=gnu99 -I$(STAGING_DIR)/usr/include/libnl-tiny/
+IP_CFLAGS = -std=gnu99 -I/usr/include/libnl-tiny/
 IP_LDFLAGS = -llua -lm -lnl-tiny
 IP_OBJ = ip.o
 IP_LIB = ip.so

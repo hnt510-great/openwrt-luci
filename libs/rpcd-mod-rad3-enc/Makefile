@@ -3,7 +3,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rpcd-mod-rad3-enc
-PKG_VERSION:=20260109
+PKG_VERSION:=20261230
 
 PKG_LICENSE:=Apache-2.0
 
@@ -27,7 +27,7 @@ define Package/rpcd-mod-rad3-enc
   PROVIDES:=rpcd-mod-rad2-enc
 endef
 
-define Package/rpcd-mod-rad32-enc/description
+define Package/rpcd-mod-rad3-enc/description
   Python3 password hashing module for use with Radicale v3 LuCI app
 endef
 
