@@ -10,11 +10,13 @@ plural_formula.c: plural_formula.y contrib/lemon
 template_lmo.c: plural_formula.c
 
 clean:
-	rm -f contrib/lemon parser.so plural_formula.c plural_formula.h *.o
+	rm -f contrib/lemon parser.so plural_formula.c plural_formula.h *.o version.lua
 
 parser.so: template_parser.o template_utils.o template_lmo.o template_lualib.o plural_formula.o
 	$(CC) $(LDFLAGS) $(FPIC) -shared -o $@ $^
 
+# Recompute the revision and branch supplied by the invoking make.
+.PHONY: version.lua
 version.lua:
 	./mkversion.sh $@ $(LUCI_VERSION) "$(LUCI_GITBRANCH)"
 

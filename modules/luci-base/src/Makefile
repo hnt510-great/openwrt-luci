@@ -12,6 +12,8 @@ lib/lmo.c: lib/plural_formula.c
 core.so: lib/luci.o lib/lmo.o lib/plural_formula.o
 	$(CC) $(LDFLAGS) -shared -lcrypt -o $@ $^
 
+# Recompute the revision and branch supplied by the invoking make.
+.PHONY: version.uc
 version.uc:
 	echo "export const revision = '$(LUCI_VERSION)', branch = '$(LUCI_GITBRANCH)';" > $@
 
